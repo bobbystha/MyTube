@@ -14,17 +14,22 @@
     background:#000; color:#fff; overscroll-behavior:none; display:flex; flex-direction:column; }
   .safe-top { height:env(safe-area-inset-top); flex-shrink:0; background:#000; }
 
-  /* ---------- header ---------- */
+  /* ---------- header: logo + search ---------- */
   header { padding:6px 16px 10px; flex-shrink:0; border-bottom:0.5px solid #2c2c2e; background:#000; }
-  .brand { display:flex; align-items:center; gap:8px; font-weight:800; font-size:26px; letter-spacing:-0.5px;
-    cursor:pointer; background:none; border:none; color:#fff; font-family:inherit; padding:0; }
-  .brand .dot { width:30px; height:30px; border-radius:9px; background:linear-gradient(160deg,#6d4aff,#4a2bd9);
-    display:flex; align-items:center; justify-content:center; font-size:15px; }
+  .inputrow { display:flex; gap:8px; width:100%; }
+  .brand { display:flex; align-items:center; justify-content:center; background:none; border:none;
+    color:#fff; font-family:inherit; padding:0; cursor:pointer; flex-shrink:0; }
+  .brand .dot { width:38px; height:38px; border-radius:11px; background:linear-gradient(160deg,#6d4aff,#4a2bd9);
+    display:flex; align-items:center; justify-content:center; font-size:17px; }
+  .inputrow input { flex:1; background:#1c1c1e; border:0.5px solid #38383a; border-radius:12px; color:#fff;
+    font-family:inherit; font-size:16px; padding:11px 14px; outline:none; min-width:0; }
+  .inputrow input:focus { border-color:#6d4aff; }
+  .go { border:none; background:#6d4aff; color:#fff; font-family:inherit; font-size:16px; font-weight:700;
+    border-radius:12px; padding:0 18px; cursor:pointer; flex-shrink:0; }
 
-  /* ---------- views ---------- */
-  .view { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; display:none;
-    padding-bottom:calc(140px + env(safe-area-inset-bottom)); }
-  .view.active { display:block; }
+  /* ---------- main content ---------- */
+  .content { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch;
+    padding-bottom:calc(120px + env(safe-area-inset-bottom)); }
   .group-label { font-size:13px; color:#8e8e93; text-transform:uppercase; letter-spacing:0.4px; padding:14px 16px 8px;
     display:flex; justify-content:space-between; align-items:center; }
   .list { background:#1c1c1e; border-radius:12px; margin:0 16px; overflow:hidden; }
@@ -35,29 +40,23 @@
   .item .t { font-size:15px; font-weight:500; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2;
     -webkit-box-orient:vertical; overflow:hidden; }
   .item .s { font-size:12px; color:#8e8e93; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .item.playing { background:#241a4d; }
+  .item.playing .t { color:#a78bff; }
   .star { border:none; background:transparent; color:#ffd60a; font-size:18px; padding:8px 4px; cursor:pointer; flex-shrink:0; }
-  .empty { text-align:center; color:#8e8e93; font-size:14px; padding:30px 24px; line-height:1.6; }
+  .empty { text-align:center; color:#8e8e93; font-size:14px; padding:24px; line-height:1.6; }
   .status { text-align:center; color:#8e8e93; font-size:14px; padding:24px; line-height:1.6; }
   .spinner { width:28px; height:28px; border:3px solid #2c2c2e; border-top-color:#6d4aff; border-radius:50%;
     margin:0 auto 12px; animation:spin .8s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
   .loadmore { display:block; margin:14px auto; border:none; background:#2c2c2e; color:#fff; font-family:inherit;
     font-size:14px; font-weight:600; padding:10px 22px; border-radius:20px; cursor:pointer; }
-  .rowbtns { display:flex; gap:8px; padding:10px 16px 2px; }
-  .rowbtns button { border:none; background:#1c1c1e; color:#fff; font-family:inherit; font-size:13px;
-    font-weight:600; padding:8px 14px; border-radius:18px; cursor:pointer; border:0.5px solid #38383a; }
-  .inputrow { display:flex; gap:8px; }
-  .inputrow input { flex:1; background:#1c1c1e; border:0.5px solid #38383a; border-radius:12px; color:#fff;
-    font-family:inherit; font-size:16px; padding:12px 14px; outline:none; min-width:0; }
-  .inputrow input:focus { border-color:#6d4aff; }
-  .go { border:none; background:#6d4aff; color:#fff; font-family:inherit; font-size:16px; font-weight:700;
-    border-radius:12px; padding:0 20px; cursor:pointer; }
 
   /* ---------- full player overlay ---------- */
   .fullplayer { position:fixed; inset:0; z-index:30; background:#000; transform:translateY(100%);
     transition:transform .3s cubic-bezier(.32,.72,0,1); display:flex; flex-direction:column; }
   .fullplayer.open { transform:translateY(0); }
-  .fp-grip { width:40px; height:5px; background:#57575c; border-radius:3px; margin:10px auto 4px; cursor:pointer; }
+  .fp-grip { width:40px; height:5px; background:#57575c; border-radius:3px; margin:10px auto 4px; cursor:pointer;
+    flex-shrink:0; }
   .fp-video { width:100%; aspect-ratio:16/9; position:relative; background:#000; flex-shrink:0; }
   .fixbar { position:absolute; left:8px; right:8px; bottom:8px; z-index:5; display:none;
     background:rgba(28,28,30,0.95); border:0.5px solid #38383a; border-radius:12px;
@@ -74,12 +73,10 @@
   .fp-title .s { font-size:13px; color:#8e8e93; margin-top:2px; }
   .cbtn { border:none; background:#1c1c1e; color:#fff; width:40px; height:40px; border-radius:20px;
     font-size:16px; cursor:pointer; flex-shrink:0; }
-  .cbtn.big { background:#6d4aff; width:48px; height:48px; border-radius:24px; font-size:19px; }
-  .cbtn:disabled { opacity:0.3; }
   .fp-pl { flex:1; overflow-y:auto; padding:6px 16px 20px; border-top:0.5px solid #2c2c2e; margin-top:8px; }
   .fp-pl .lbl { font-size:11px; color:#8e8e93; text-transform:uppercase; letter-spacing:.4px; padding:8px 0 4px; }
-  .pl-item { display:flex; align-items:center; gap:8px; padding:7px 8px; font-size:14px; border-radius:8px; cursor:pointer; }
-  .pl-item:hover { background:#1c1c1e; }
+  .pl-item { display:flex; align-items:center; gap:8px; padding:8px; font-size:14px; border-radius:8px;
+    cursor:pointer; border-bottom:0.5px solid #2c2c2e; }
   .pl-item .bullet { width:8px; height:8px; border-radius:50%; background:#2c2c2e; flex-shrink:0; }
   .pl-item.playing { color:#6d4aff; font-weight:600; }
   .pl-item.playing .bullet { background:#6d4aff; }
@@ -87,10 +84,13 @@
   .pl-item .t { flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 
   /* ---------- mini player ---------- */
-  .mini { position:fixed; left:8px; right:8px; bottom:calc(64px + env(safe-area-inset-bottom)); z-index:20;
+  .mini { position:fixed; left:8px; right:8px; bottom:calc(12px + env(safe-area-inset-bottom)); z-index:20;
     background:#1c1c1e; border:0.5px solid #38383a; border-radius:14px; padding:8px 10px;
     display:none; align-items:center; gap:10px; box-shadow:0 8px 30px rgba(0,0,0,0.6); cursor:pointer; }
   .mini.show { display:flex; }
+  .mini .mdot { width:34px; height:34px; border-radius:9px; flex-shrink:0;
+    background:linear-gradient(160deg,#6d4aff,#4a2bd9);
+    display:flex; align-items:center; justify-content:center; font-size:15px; }
   .mini .mtitle { flex:1; min-width:0; }
   .mini .mtitle .t { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .mini .mtitle .s { font-size:11px; color:#8e8e93; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -99,16 +99,7 @@
   .mini .bar { position:absolute; left:10px; right:10px; bottom:2px; height:2px; background:#2c2c2e; border-radius:1px; }
   .mini .bar div { height:100%; width:0%; background:#6d4aff; border-radius:1px; }
 
-  /* ---------- tab bar ---------- */
-  .tabbar { position:fixed; left:0; right:0; bottom:0; z-index:25; background:rgba(10,10,10,0.92);
-    backdrop-filter:blur(20px); border-top:0.5px solid #2c2c2e; padding-bottom:env(safe-area-inset-bottom);
-    display:flex; }
-  .tabbar button { flex:1; background:none; border:none; color:#8e8e93; font-family:inherit; font-size:10px;
-    padding:8px 0 6px; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:2px; }
-  .tabbar button .ic { font-size:20px; line-height:1; }
-  .tabbar button.active { color:#6d4aff; }
-
-  .toast { position:fixed; left:50%; bottom:calc(110px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+  .toast { position:fixed; left:50%; bottom:calc(70px + env(safe-area-inset-bottom)); transform:translateX(-50%);
     background:#2c2c2e; color:#fff; font-size:14px; padding:10px 18px; border-radius:20px; opacity:0;
     pointer-events:none; transition:opacity .3s; z-index:60; max-width:80vw; text-align:center; }
   .toast.show { opacity:1; }
@@ -117,52 +108,33 @@
 <body>
 <div class="safe-top"></div>
 
-<!-- SEARCH BAR IS THE HEADER NOW -->
 <header>
-  <div class="inputrow" style="display:flex;gap:8px;width:100%">
-    <button class="brand" onclick="goHome()" title="Home" style="flex-shrink:0">
+  <div class="inputrow">
+    <button class="brand" onclick="goHome()" title="Home">
       <span class="dot">▶</span>
     </button>
-    <input id="q" type="search" inputmode="search" autocomplete="off" placeholder="Search videos or music…"
-      style="flex:1;background:#1c1c1e;border:0.5px solid #38383a;border-radius:12px;color:#fff;
-      font-family:inherit;font-size:16px;padding:11px 14px;outline:none;min-width:0">
-    <button class="go" onclick="doSearch()"
-      style="border:none;background:#6d4aff;color:#fff;font-family:inherit;font-size:16px;font-weight:700;
-      border-radius:12px;padding:0 18px;cursor:pointer;flex-shrink:0">Search</button>
+    <input id="q" type="search" inputmode="search" autocomplete="off" placeholder="Search songs or videos…">
+    <button class="go" onclick="doSearch()">Search</button>
   </div>
 </header>
 
-<!-- HOME -->
-<div id="view-home" class="view active">
-  <div class="rowbtns">
-    <button onclick="loadTrending('video')">🔥 Trending</button>
-    <button onclick="loadTrending('music')">🎵 Music</button>
+<div class="content">
+  <div id="resultsArea"></div>
+
+  <div id="queueSection" style="display:none">
+    <div class="group-label">Playlist — tap a song to play it</div>
+    <div id="queueList"></div>
   </div>
-  <div id="homeArea"></div>
+
   <div class="group-label">Recently Played</div>
   <div id="historyList"></div>
   <div class="group-label">Favorites</div>
   <div id="favList"></div>
 </div>
 
-<!-- SEARCH RESULTS -->
-<div id="view-search" class="view">
-  <div id="searchArea"></div>
-</div>
-
-<!-- LIBRARY -->
-<div id="view-library" class="view">
-  <div class="group-label">Queue (up next)</div>
-  <div id="queueList"></div>
-  <div class="group-label">Recently Played</div>
-  <div id="historyListL"></div>
-  <div class="group-label">Favorites</div>
-  <div id="favListL"></div>
-</div>
-
 <!-- FULL PLAYER -->
 <div id="fullplayer" class="fullplayer">
-  <div class="fp-grip" onclick="collapsePlayer()"></div>
+  <div class="fp-grip" onclick="collapsePlayer()" title="Minimise — music keeps playing"></div>
   <div class="fp-video">
     <div id="ytp" style="position:absolute;inset:0"></div>
     <div class="fixbar" id="fixbar">
@@ -172,37 +144,28 @@
     </div>
   </div>
   <div class="fp-controls">
-    <button class="cbtn" onclick="playPrev()" id="prevBtn">⏮</button>
     <div class="fp-title">
       <div class="t" id="fpTitle"></div>
       <div class="s" id="fpSub"></div>
     </div>
-    <button class="cbtn big" onclick="playNext()" title="Next">⏭</button>
+    <button class="cbtn" onclick="collapsePlayer()" title="Minimise">▼</button>
     <button class="cbtn" onclick="closePlayer()">✕</button>
   </div>
   <div class="fp-pl">
-    <div class="lbl">Up next &amp; history — tap to jump</div>
+    <div class="lbl">Playlist — tap to jump · keeps playing until you skip or close</div>
     <div id="plList"></div>
   </div>
 </div>
 
 <!-- MINI PLAYER -->
 <div id="mini" class="mini" onclick="expandPlayer()">
+  <div class="mdot">▶</div>
   <div class="mtitle">
     <div class="t" id="mTitle"></div>
     <div class="s" id="mSub"></div>
   </div>
-  <button class="iconbtn" onclick="event.stopPropagation();playPrev()">⏮</button>
-  <button class="iconbtn" onclick="event.stopPropagation();playNext()">⏭</button>
   <button class="iconbtn" onclick="event.stopPropagation();closePlayer()">✕</button>
   <div class="bar"><div id="mProgress"></div></div>
-</div>
-
-<!-- TAB BAR -->
-<div class="tabbar">
-  <button id="tb-home" class="active" onclick="switchTab('home')"><span class="ic">🏠</span>Home</button>
-  <button id="tb-search" onclick="switchTab('search')"><span class="ic">🔍</span>Search</button>
-  <button id="tb-library" onclick="switchTab('library')"><span class="ic">▤</span>Library</button>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -322,8 +285,8 @@
     });
     return list;
   }
-  function itemRow(item,onStar){
-    var row=document.createElement('div'); row.className='item';
+  function itemRow(item,onStar,isPlaying){
+    var row=document.createElement('div'); row.className='item'+(isPlaying?' playing':'');
     var t=document.createElement('img'); t.className='thumb'; t.loading='lazy'; t.src=item.thumb; t.alt='';
     t.onerror=function(){ t.style.visibility='hidden'; }; row.appendChild(t);
     var txt=document.createElement('div'); txt.className='txt';
@@ -331,7 +294,10 @@
     txt.querySelector('.t').textContent=item.title||('Video '+item.id);
     txt.querySelector('.s').textContent=item.author||'youtu.be/'+item.id;
     row.appendChild(txt);
-    if(onStar){
+    if(isPlaying){
+      var eq=document.createElement('span'); eq.className='star'; eq.textContent='♪'; eq.style.color='#6d4aff';
+      row.appendChild(eq);
+    } else if(onStar){
       var star=document.createElement('button'); star.className='star'; star.textContent='☆';
       star.onclick=function(e){ e.stopPropagation(); addFav(item); }; row.appendChild(star);
     } else {
@@ -339,7 +305,10 @@
       x.onclick=function(e){ e.stopPropagation(); favs=favs.filter(function(f){return f.id!==item.id;});
         save(LS_F,favs); renderAll(); }; row.appendChild(x);
     }
-    row.onclick=function(){ queue=[]; playedStack=[]; playItem(item); };
+    row.onclick=function(){
+      if(isPlaying) return;
+      queue=[]; playedStack=[]; playItem(item);
+    };
     return row;
   }
 
@@ -352,73 +321,39 @@
       results=r.items; nextPage=r.nextpage;
       listLabel='Results · '+lastQuery;
       if(!results.length) showSearch('<div class="status">No results for “'+esc(q)+'”.</div>');
-      else {
-        var area=$('searchArea'); area.innerHTML='';
-        var lbl=document.createElement('div'); lbl.className='group-label'; lbl.textContent=listLabel; area.appendChild(lbl);
-        area.appendChild(buildList(results,function(idx){ pickFrom(results,idx); },true));
-        var more=document.createElement('button'); more.className='loadmore'; more.textContent='Load more';
-        more.onclick=loadMore; area.appendChild(more);
-      }
+      else renderResults(true);
     }).catch(function(){
       showSearch('<div class="status">Couldn\u2019t reach any search server right now.<br>Free community servers go down sometimes — try again shortly.</div>');
     });
   };
-  function showSearch(html){ $('searchArea').innerHTML=html; }
+  function renderResults(withMore){
+    var area=$('resultsArea'); area.innerHTML='';
+    if(!results.length) return;
+    var lbl=document.createElement('div'); lbl.className='group-label'; lbl.textContent=listLabel; area.appendChild(lbl);
+    area.appendChild(buildList(results,function(idx){ pickFrom(results,idx); },true));
+    if(withMore){
+      var more=document.createElement('button'); more.className='loadmore'; more.textContent='Load more';
+      more.onclick=loadMore; area.appendChild(more);
+    }
+  }
+  function showSearch(html){ $('resultsArea').innerHTML=html; }
   function loadMore(){
     if(!nextPage||!goodPiped) return;
     var token=encodeURIComponent(JSON.stringify(nextPage));
     fetchJSON(goodPiped+'/nextpage/search?nextpage='+token+'&q='+encodeURIComponent(lastQuery)+'&filter=videos')
       .then(function(d){
         var more=(d.items||[]).map(normalizePiped).filter(Boolean);
-        results=results.concat(more); nextPage=d.nextpage||null;
-        var area=$('searchArea'); area.innerHTML='';
-        var lbl=document.createElement('div'); lbl.className='group-label'; lbl.textContent=listLabel; area.appendChild(lbl);
-        area.appendChild(buildList(results,function(idx){ pickFrom(results,idx); },true));
+        results=results.concat(more); nextPage=d.nextpage||null; renderResults(true);
       }).catch(function(){ toast('Could not load more'); });
   }
 
-  window.loadTrending=function(kind){
-    switchTab('home');
-    showHome('<div class="status"><div class="spinner"></div>Loading trending…</div>');
-    var pPiped=tryEach(PIPED,function(base){
-      return fetchJSON(base+'/trending?region=US')
-        .then(function(d){ if(!Array.isArray(d)||!d.length)throw new Error('empty'); return d; });
-    }).then(function(r){ goodPiped=r.inst; return r.data.map(normalizePiped).filter(Boolean); });
-    var pInv=tryEach(INVIDIOUS,function(base){
-      var url=base+'/api/v1/trending?region=US'+(kind==='music'?'&type=Music':'');
-      return fetchJSON(url).then(function(d){
-        if(!Array.isArray(d)||!d.length)throw new Error('empty'); return d;
-      });
-    }).then(function(r){ return r.data.map(normalizeInv).filter(Boolean); });
-    any([pPiped,pInv]).then(function(items){
-      results=items; queue=[];
-      var lbl=kind==='music'?'Trending Music':'Trending Videos';
-      var area=$('homeArea'); area.innerHTML='';
-      var g=document.createElement('div'); g.className='group-label'; g.textContent=lbl; area.appendChild(g);
-      area.appendChild(buildList(items,function(idx){ pickFrom(items,idx); },true));
-    }).catch(function(){
-      showHome('<div class="status">Trending is unavailable right now.<br>Try again shortly, or search above.</div>');
-    });
-  };
-  function showHome(html){ $('homeArea').innerHTML=html; }
-
-  $('q').addEventListener('keydown',function(e){
-    if(e.key==='Enter'){ e.preventDefault(); window.doSearch(); switchTab('search'); }
-  });
-  document.querySelector('.go').addEventListener('click',function(){ switchTab('search'); });
-
-  /* ============ tabs ============ */
-  window.switchTab=function(name){
-    ['home','search','library'].forEach(function(v){
-      $('view-'+v).classList.toggle('active',v===name);
-      $('tb-'+v).classList.toggle('active',v===name);
-    });
-    if(name==='library') renderLibrary();
-  };
   window.goHome=function(){
-    closePlayer(); switchTab('home');
-    showHome('<div class="status">Tap 🔥 Trending or search above.</div>');
+    results=[]; queue=[]; $('resultsArea').innerHTML='';
+    window.scrollTo(0,0);
+    toast('Home');
   };
+
+  $('q').addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); window.doSearch(); }});
 
   /* ============ player (official YT API) ============ */
   var ytReady=false,ytFailed=false,yt=null,pendingId=null,watchDog=null,progressTimer=null;
@@ -441,6 +376,8 @@
         onReady:function(){ try{ yt.playVideo(); }catch(e){} armWatchdog(id); startProgress(); },
         onStateChange:function(e){
           if(e.data===YT.PlayerState.PLAYING||e.data===YT.PlayerState.BUFFERING){ hideFix(); }
+          // song finished → keep the playlist going automatically
+          if(e.data===YT.PlayerState.ENDED && queue.length){ playItem(queue.shift()); }
         },
         onError:function(e){ showFix(errMsg(e.data)); }
       }
@@ -491,7 +428,7 @@
     window.location.href='https://www.youtube.com/watch?v='+current.id;
   };
 
-  /* ============ queue & mini player ============ */
+  /* ============ playback flow ============ */
   function playItem(r){
     if(current&&current.id!==r.id) playedStack.push(current);
     current=r;
@@ -500,10 +437,8 @@
     $('mTitle').textContent=r.title;
     $('mSub').textContent=r.author||'Playing';
     $('mini').classList.add('show');
-    renderPlaylist(); 
-    if(!$('fullplayer').classList.contains('open')){
-      $('fullplayer').classList.add('open');
-    }
+    $('fullplayer').classList.add('open');
+    renderPlaylist(); renderAll();
     ensurePlayer(r.id);
     hist=hist.filter(function(h){return h.id!==r.id;});
     hist.unshift({id:r.id,title:r.title,author:r.author,len:r.len,thumb:r.thumb});
@@ -520,17 +455,14 @@
     playedStack=[];
     playItem(arr[idx]);
   }
-  window.playNext=function(){
-    if(!queue.length){ toast('End of list'); return; }
-    playItem(queue.shift()); toast('Playing next');
-  };
-  window.playPrev=function(){
-    if(!playedStack.length){ toast('Nothing to go back to'); return; }
-    var prev=playedStack.pop();
-    if(current) queue.unshift(current);
-    playItem(prev); toast('Previous');
-  };
   function renderPlaylist(){
+    $('queueSection').style.display=(queue.length||current)?'block':'none';
+    var ql=$('queueList'); ql.innerHTML='';
+    var l=document.createElement('div'); l.className='list';
+    if(current) l.appendChild(itemRow(current,true,true));
+    queue.forEach(function(it){ l.appendChild(itemRow(it,true,false)); });
+    ql.appendChild(l);
+
     var wrap=$('plList'); wrap.innerHTML='';
     playedStack.slice(-6).forEach(function(p){
       wrap.appendChild(plRow(p,'past'));
@@ -561,28 +493,10 @@
     $('fullplayer').classList.remove('open');
     $('mini').classList.remove('show');
     clearInterval(progressTimer);
-    current=null; hideFix();
+    current=null; hideFix(); renderPlaylist();
   };
 
-  /* ============ library ============ */
-  function renderLibrary(){
-    var q=$('queueList'); q.innerHTML='';
-    if(!queue.length&&!current) q.innerHTML='<div class="empty">Queue is empty.<br>Play something to build a queue.</div>';
-    else{
-      var l=document.createElement('div'); l.className='list';
-      if(current) l.appendChild(itemRow(current,true));
-      queue.forEach(function(it){ l.appendChild(itemRow(it,true)); });
-      q.appendChild(l);
-    }
-    var h=$('historyListL'); h.innerHTML='';
-    if(!hist.length) h.innerHTML='<div class="empty">Nothing played yet.</div>';
-    else{ var hl=document.createElement('div'); hl.className='list';
-      hist.slice(0,15).forEach(function(it){ hl.appendChild(itemRow(it,true)); }); h.appendChild(hl); }
-    var f=$('favListL'); f.innerHTML='';
-    if(!favs.length) f.innerHTML='<div class="empty">No favorites yet.<br>Tap ☆ to pin videos here.</div>';
-    else{ var fl=document.createElement('div'); fl.className='list';
-      favs.forEach(function(it){ fl.appendChild(itemRow(it,false)); }); f.appendChild(fl); }
-  }
+  /* ============ saved lists ============ */
   function addFav(r){
     favs=favs.filter(function(f){return f.id!==r.id;});
     favs.unshift({id:r.id,title:r.title,author:r.author,len:r.len,thumb:r.thumb});
@@ -592,12 +506,11 @@
     var h=$('historyList'); h.innerHTML='';
     if(!hist.length) h.innerHTML='<div class="empty">Nothing played yet.</div>';
     else{ var hl=document.createElement('div'); hl.className='list';
-      hist.slice(0,10).forEach(function(it){ hl.appendChild(itemRow(it,true)); }); h.appendChild(hl); }
+      hist.slice(0,10).forEach(function(it){ hl.appendChild(itemRow(it,true,false)); }); h.appendChild(hl); }
     var f=$('favList'); f.innerHTML='';
-    if(!favs.length) f.innerHTML='<div class="empty">No favorites yet.</div>';
+    if(!favs.length) f.innerHTML='<div class="empty">No favorites yet.<br>Tap ☆ to pin songs here.</div>';
     else{ var fl=document.createElement('div'); fl.className='list';
-      favs.forEach(function(it){ fl.appendChild(itemRow(it,false)); }); f.appendChild(fl); }
-    renderLibrary();
+      favs.forEach(function(it){ fl.appendChild(itemRow(it,false,false)); }); f.appendChild(fl); }
   }
 
   function fmt(s){ s=Math.round(s); var m=Math.floor(s/60),r=s%60; return m+':'+(r<10?'0':'')+r; }
@@ -605,7 +518,7 @@
 
   /* ============ boot ============ */
   renderAll();
-  showHome('<div class="status">Tap 🔥 Trending or search above.</div>');
+  showSearch('<div class="status">Search above to find songs and videos.</div>');
 })();
 </script>
 </body>
