@@ -19,12 +19,9 @@
   .brand { display:flex; align-items:center; gap:8px; font-weight:800; font-size:20px; letter-spacing:-0.3px; }
   .brand .dot { width:26px; height:26px; border-radius:8px; background:linear-gradient(160deg,#6d4aff,#4a2bd9);
     display:flex; align-items:center; justify-content:center; font-size:13px; }
-  .adbadge { display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600; color:#30d158; cursor:pointer; }
-  .adbadge .t { width:40px; height:24px; border-radius:12px; background:#1c1c1e; position:relative; transition:background .25s; }
-  .adbadge .t::after { content:""; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%;
-    background:#8e8e93; transition:left .25s,background .25s; }
-  .adbadge.on .t { background:#1d3a26; }
-  .adbadge.on .t::after { left:18px; background:#30d158; }
+  .netdot { width:8px; height:8px; border-radius:50%; background:#8e8e93; }
+  .netdot.ok { background:#30d158; }
+  .netdot.bad { background:#ff453a; }
 
   .seg { display:flex; background:#1c1c1e; border-radius:10px; padding:2px; gap:2px; }
   .seg button { flex:1; border:none; background:transparent; color:#8e8e93; font-family:inherit; font-size:14px;
@@ -84,9 +81,7 @@
 <header>
   <div class="toprow">
     <div class="brand"><span class="dot">▶</span>myTube</div>
-    <div class="adbadge on" id="adToggle" onclick="toggleAdfree()">
-      <span>No&nbsp;ads</span><span class="t"></span>
-    </div>
+    <div class="netdot" id="netDot" title=""></div>
   </div>
   <div class="seg">
     <button id="tabV" class="active" onclick="setMode('video')">Videos</button>
@@ -112,12 +107,11 @@
 </div>
 
 <div id="nowBar" class="now">
-  <div style="flex:1;min-width:0">
+  <div style="flex:1;min-width:0" id="nowText">
     <div class="title" id="nowTitle"></div>
     <div class="sub" id="nowSub"></div>
   </div>
   <button class="iconbtn" onclick="playNext()" title="Next in queue">⏭</button>
-  <button class="iconbtn" onclick="swapPlayer()" title="Switch player">⇄</button>
   <button class="iconbtn" onclick="closePlayer()">✕</button>
 </div>
 
@@ -134,26 +128,29 @@
 <script>
 (function(){
   'use strict';
-  /* ---------- configuration ---------- */
+  /* ============ servers ============ */
   var PIPED = [
     'https://pipedapi.kavin.rocks',
     'https://api.piped.private.coffee',
+    'https://pipedapi.adminforge.de',
     'https://pipedapi.reallyaweso.me',
-    'https://pipedapi.drgns.space'
+    'https://pipedapi.drgns.space',
+    'https://pipedapi.leptons.xyz'
   ];
   var INVIDIOUS = [
     'https://inv.nadeko.net',
     'https://yewtu.be',
     'https://invidious.nerdvpn.de',
-    'https://iv.melmac.space'
+    'https://iv.melmac.space',
+    'https://invidious.f5.si',
+    'https://invidious.privacyredirect.com'
   ];
-  var LS_H='mytube.history', LS_F='mytube.favs', LS_A='mytube.adfree';
+  var LS_H='mytube.history', LS_F='mytube.favs';
 
   var hist = JSON.parse(localStorage.getItem(LS_H)||'[]');
   var favs = JSON.parse(localStorage.getItem(LS_F)||'[]');
-  var adfree = localStorage.getItem(LS_A)!=='0';
-  var mode='video', goodPiped=null, goodInv=null, current=null, nextPage=null, lastQuery='';
-  var results=[], queue=[], listLabel='Results';
+  var mode='video', goodPiped=null, goodInv=null, current=null,
+      nextPage=null, lastQuery='', results=[], queue=[], listLabel='Results';
   var $=function(id){return document.getElementById(id);};
 
   function save(k,a){ localStorage.setItem(k, JSON.stringify(a.slice(0,30))); }
@@ -161,11 +158,11 @@
   function toast(m){ var t=$('toast'); t.textContent=m; t.classList.add('show');
     clearTimeout(toastTimer); toastTimer=setTimeout(function(){t.classList.remove('show');},2600); }
 
-  /* ---------- networking with fallback ---------- */
+  /* ============ networking ============ */
   function fetchJSON(url, ms){
     return new Promise(function(res,rej){
       var ctrl = ('AbortController' in window)? new AbortController() : null;
-      var timer = setTimeout(function(){ if(ctrl) ctrl.abort(); rej(new Error('timeout')); }, ms||9000);
+      var timer = setTimeout(function(){ if(ctrl) ctrl.abort(); rej(new Error('timeout')); }, ms||8000);
       fetch(url, ctrl?{signal:ctrl.signal}:{})
         .then(function(r){ clearTimeout(timer); if(!r.ok) throw new Error(r.status); return r.json(); })
         .then(res, function(e){ clearTimeout(timer); rej(e); });
@@ -181,24 +178,36 @@
     }
     return attempt();
   }
-
-  /* ---------- search ---------- */
-  function pipedSearch(q, filter){
-    return tryEach(PIP, function(base){
-      var u = base + '/search?q=' + encodeURIComponent(q) + '&filter=' + filter;
-      return fetchJSON(u).then(function(d){
-        if(!d || !d.items) throw new Error('bad shape');
-        return d;
+  // Promise.any polyfill (older iOS)
+  function any(promises){
+    return new Promise(function(res,rej){
+      var errs=[], left=promises.length;
+      if(!left) return rej(new Error('none'));
+      promises.forEach(function(p,idx){
+        Promise.resolve(p).then(res, function(e){
+          errs[idx]=e; left--; if(left===0) rej(new Error('all failed'));
+        });
       });
     });
   }
-  function invSearch(q){
+
+  /* ============ ad-free backend probe (runs silently in background) ============ */
+  function probeInv(){
     return tryEach(INVIDIOUS, function(base){
-      return fetchJSON(base + '/api/v1/search?q=' + encodeURIComponent(q) + '&type=video&page=1')
-        .then(function(d){ if(!Array.isArray(d)) throw new Error('bad shape'); return d; });
-    });
+      return fetchJSON(base+'/api/v1/stats', 6000).then(function(d){
+        if(!d || d.version===undefined && !d.software) {} // accept any JSON
+        return d;
+      });
+    }).then(function(r){ goodInv=r.inst; paintNet(); return r.inst; })
+      .catch(function(){ paintNet(); });
+  }
+  function paintNet(){
+    var d=$('netDot');
+    d.classList.toggle('ok', !!goodInv);
+    d.classList.toggle('bad', !goodInv);
   }
 
+  /* ============ normalization ============ */
   function normalizePiped(it){
     var id = it.url ? (it.url.match(/v=([A-Za-z0-9_-]{11})/)||[])[1] : null;
     if(it.type==='channel'||it.type==='playlist'||!id) return null;
@@ -207,8 +216,32 @@
   }
   function normalizeInv(it){
     if(!it.videoId) return null;
-    return { id:it.videoId, title:it.title||'', author:(it.author||''), len:it.lengthSeconds?fmt(it.lengthSeconds):'LIVE',
+    return { id:it.videoId, title:it.title||'', author:(it.author||''),
+      len:it.lengthSeconds?fmt(it.lengthSeconds):'LIVE',
       thumb:(it.videoThumbnails&&it.videoThumbnails[0]&&it.videoThumbnails[0].url)||('https://i.ytimg.com/vi/'+it.videoId+'/mqdefault.jpg') };
+  }
+
+  /* ============ search: race Piped vs Invidious ============ */
+  function searchAll(q, filter){
+    var pPiped = tryEach(PIPED, function(base){
+      return fetchJSON(base+'/search?q='+encodeURIComponent(q)+'&filter='+filter)
+        .then(function(d){ if(!d||!d.items) throw new Error('bad'); return d; });
+    }).then(function(r){
+      goodPiped=r.inst;
+      var items=(r.data.items||[]).map(normalizePiped).filter(Boolean);
+      if(!items.length) throw new Error('empty');
+      return { items:items, nextpage:r.data.nextpage||null, via:'piped' };
+    });
+    var pInv = tryEach(INVIDIOUS, function(base){
+      return fetchJSON(base+'/api/v1/search?q='+encodeURIComponent(q)+'&type=video&page=1')
+        .then(function(d){ if(!Array.isArray(d)||!d.length) throw new Error('empty'); return d; });
+    }).then(function(r){
+      goodInv=r.inst; paintNet();
+      var items=r.data.map(normalizeInv).filter(Boolean);
+      if(!items.length) throw new Error('empty');
+      return { items:items, nextpage:null, via:'invidious' };
+    });
+    return any([pPiped, pInv]);
   }
 
   function renderResults(){
@@ -244,25 +277,14 @@
     lastQuery=q; nextPage=null; results=[]; queue=[];
     $('q').blur();
     showStatus('Searching…', true);
-    var pipedFilter = mode==='music' ? 'music_videos' : 'videos';
-    pipedSearch(q, pipedFilter).then(function(r){
-      goodPiped=r.inst;
-      results=(r.data.items||[]).map(normalizePiped).filter(Boolean);
-      nextPage=r.data.nextpage||null;
+    var filter = mode==='music' ? 'music_videos' : 'videos';
+    searchAll(q, filter).then(function(r){
+      results=r.items; nextPage=r.nextpage;
       listLabel='Results · '+lastQuery;
       if(!results.length) showStatus('No results for “'+esc(q)+'”.');
       else renderResults();
     }).catch(function(){
-      showStatus('Community search busy — trying backup…', true);
-      invSearch(q).then(function(r){
-        goodInv=r.inst;
-        results=r.data.map(normalizeInv).filter(Boolean);
-        listLabel='Results · '+lastQuery;
-        if(!results.length) showStatus('No results for “'+esc(q)+'”.');
-        else renderResults();
-      }).catch(function(){
-        showStatus('Search is unavailable right now.<br>All community servers failed or this preview has no internet access.<br><br>Host this page (e.g. GitHub Pages) and open it in Safari, then search again.');
-      });
+      showStatus('Couldn\u2019t reach any search server right now.<br>The free community servers (Piped / Invidious) are volunteer-run and go down sometimes.<br><br>Please try again in a little while — the app retries a different server each time.');
     });
   };
 
@@ -277,47 +299,44 @@
       }).catch(function(){ toast('Could not load more'); });
   }
 
-  /* ---------- trending ---------- */
+  /* ============ trending (also raced) ============ */
   window.loadTrending = function(kind){
     results=[]; queue=[]; nextPage=null;
     showStatus('Loading trending…', true);
-    if(kind==='music'){
-      tryEach(INVIDIOUS, function(base){
-        return fetchJSON(base+'/api/v1/trending?type=Music&region=US')
-          .then(function(d){ if(!Array.isArray(d)||!d.length) throw new Error('empty'); return d; });
-      }).then(function(r){
-        goodInv=r.inst;
-        results=r.data.map(normalizeInv).filter(Boolean);
-        listLabel='Trending Music'; renderResults();
-      }).catch(function(){
-        showStatus('Trending Music is unavailable right now.<br>The music-trending feed comes from community servers that are sometimes offline. Try search instead, or tap again later.');
+    var pPiped = tryEach(PIPED, function(base){
+      return fetchJSON(base+'/trending?region=US')
+        .then(function(d){ if(!Array.isArray(d)||!d.length) throw new Error('empty'); return d; });
+    }).then(function(r){
+      goodPiped=r.inst;
+      return r.data.map(normalizePiped).filter(Boolean);
+    });
+    var pInv = tryEach(INVIDIOUS, function(base){
+      var url = base+'/api/v1/trending?region=US' + (kind==='music'?'&type=Music':'');
+      return fetchJSON(url).then(function(d){
+        if(!Array.isArray(d)||!d.length) throw new Error('empty'); return d;
       });
-    } else {
-      tryEach(PIPED, function(base){
-        return fetchJSON(base+'/trending?region=US')
-          .then(function(d){ if(!Array.isArray(d)||!d.length) throw new Error('empty'); return d; });
-      }).then(function(r){
-        goodPiped=r.inst;
-        results=r.data.map(normalizePiped).filter(Boolean);
-        listLabel='Trending Videos'; renderResults();
-      }).catch(function(){
-        showStatus('Trending is unavailable right now.<br>All community servers failed. Try search instead, or tap again later.');
-      });
-    }
+    }).then(function(r){
+      goodInv=r.inst; paintNet();
+      return r.data.map(normalizeInv).filter(Boolean);
+    });
+    any([pPiped, pInv]).then(function(items){
+      results=items;
+      listLabel = kind==='music' ? 'Trending Music' : 'Trending Videos';
+      if(!results.length) showStatus('No trending items found right now.');
+      else renderResults();
+    }).catch(function(){
+      showStatus('Trending is unavailable right now.<br>Community servers are busy or offline — try again shortly, or use Search.');
+    });
   };
 
   $('q').addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); window.doSearch(); }});
 
-  /* ---------- playback & queue ---------- */
-  function pickFrom(arr, idx){
-    queue = arr.slice(idx+1).filter(function(x){ return x && x.id; });
-    openVideo(arr[idx]);
-  }
+  /* ============ playback — always ad-free ============ */
   function embedSrc(id){
-    if(adfree && goodInv){
-      var base=goodInv.replace(/\/$/,'');
-      return base+'/embed/'+id+'?autoplay=1&local=true&quality=dash';
+    if(goodInv){
+      return goodInv.replace(/\/$/,'')+'/embed/'+id+'?autoplay=1&local=true&quality=dash';
     }
+    // no ad-free server found yet: standard embed as last resort
     return 'https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&rel=0&modestbranding=1&playsinline=1';
   }
   function openVideo(r){
@@ -325,7 +344,7 @@
     $('playerWrap').style.display='block';
     $('nowBar').style.display='flex';
     $('nowTitle').textContent=r.title;
-    $('nowSub').textContent=adfree?('Ad-free · '+(goodInv||'')):'Standard embed';
+    $('nowSub').textContent=goodInv?('Ad-free'):'Connecting…';
     $('player').src=embedSrc(r.id);
     window.scrollTo(0,0);
     hist=hist.filter(function(h){return h.id!==r.id;});
@@ -338,22 +357,28 @@
     openVideo(nxt);
     toast('Playing next');
   };
-  window.swapPlayer=function(){
-    if(!current) return;
-    adfree=!adfree; localStorage.setItem(LS_A,adfree?'1':'0'); paintBadge();
-    $('nowSub').textContent=adfree?('Ad-free · '+(goodInv||'')):'Standard embed';
-    $('player').src=embedSrc(current.id);
-    toast(adfree?'Switched to ad-free player':'Switched to standard player');
-  };
   window.closePlayer=function(){ $('player').src='about:blank';
     $('playerWrap').style.display='none'; $('nowBar').style.display='none'; current=null; };
-  window.toggleAdfree=function(){ adfree=!adfree; localStorage.setItem(LS_A,adfree?'1':'0');
-    paintBadge(); if(current){ $('nowSub').textContent=adfree?('Ad-free · '+(goodInv||'')):'Standard embed';
-      $('player').src=embedSrc(current.id); }
-    toast(adfree?'No-ads ON — community servers':'No-ads OFF — standard embed'); };
-  function paintBadge(){ var b=$('adToggle'); b.classList.toggle('on',adfree); }
+  // hidden fallback: double-tap the title text to swap player mode
+  var tapLast=0;
+  $('nowText').addEventListener('click', function(){
+    if(!current) return;
+    var now=Date.now();
+    if(now-tapLast<450){
+      tapLast=0;
+      if(goodInv){
+        // cycle to the next Invidious instance that answers
+        var idx=INVIDIOUS.indexOf(goodInv);
+        goodInv=INVIDIOUS[(idx+1)%INVIDIOUS.length];
+        $('player').src=embedSrc(current.id);
+        toast('Switched server');
+      } else {
+        probeInv().then(function(){ if(current){ $('player').src=embedSrc(current.id); } });
+      }
+    } else { tapLast=now; }
+  });
 
-  /* ---------- saved lists ---------- */
+  /* ============ saved lists ============ */
   function addFav(r){
     favs=favs.filter(function(f){return f.id!==r.id;});
     favs.unshift({id:r.id,title:r.title,author:r.author,len:r.len,thumb:r.thumb});
@@ -391,8 +416,11 @@
   function fmt(s){ s=Math.round(s); var m=Math.floor(s/60), r=s%60; return m+':'+(r<10?'0':'')+r; }
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 
-  paintBadge(); renderSaved();
+  /* ============ boot ============ */
+  paintNet();
+  renderSaved();
   showStatus('Search for anything to get started.');
+  probeInv(); // background: find a working ad-free server before you even search
 })();
 </script>
 </body>
