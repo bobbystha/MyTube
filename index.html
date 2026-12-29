@@ -19,9 +19,6 @@
   .brand { display:flex; align-items:center; gap:8px; font-weight:800; font-size:20px; letter-spacing:-0.3px; }
   .brand .dot { width:26px; height:26px; border-radius:8px; background:linear-gradient(160deg,#6d4aff,#4a2bd9);
     display:flex; align-items:center; justify-content:center; font-size:13px; }
-  .netdot { width:8px; height:8px; border-radius:50%; background:#8e8e93; }
-  .netdot.ok { background:#30d158; }
-  .netdot.bad { background:#ff453a; }
 
   .searchbar { flex-shrink:0; padding:10px 16px 4px; }
   .inputrow { display:flex; gap:8px; }
@@ -36,13 +33,7 @@
     font-weight:600; padding:8px 14px; border-radius:18px; cursor:pointer; border:0.5px solid #38383a; }
 
   .player-wrap { position:relative; width:100%; background:#000; flex-shrink:0; aspect-ratio:16/9; display:none; }
-  .player-wrap video, .player-wrap iframe { position:absolute; inset:0; width:100%; height:100%;
-    border:0; display:block; background:#000; }
-  .loadoverlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
-    justify-content:center; background:#000; z-index:2; gap:10px; font-size:13px; color:#8e8e93; text-align:center; padding:0 20px; }
-  .loadoverlay.hide { display:none; }
-  .taptoplay { border:none; background:#6d4aff; color:#fff; font-family:inherit; font-size:15px; font-weight:700;
-    padding:10px 26px; border-radius:20px; cursor:pointer; }
+  .player-wrap iframe { position:absolute; inset:0; width:100%; height:100%; border:0; display:block; }
 
   .now { flex-shrink:0; padding:10px 16px; border-bottom:0.5px solid #2c2c2e; display:none; align-items:center; gap:8px; }
   .now .title { font-size:14px; font-weight:600; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -81,7 +72,6 @@
 
 <header>
   <div class="brand"><span class="dot">▶</span>myTube</div>
-  <div class="netdot" id="netDot"></div>
 </header>
 
 <div class="searchbar">
@@ -97,15 +87,12 @@
 </div>
 
 <div id="playerWrap" class="player-wrap">
-  <video id="video" playsinline controls preload="auto"></video>
-  <iframe id="fallbackFrame" title="Player" style="display:none"
-    allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen
-    referrerpolicy="strict-origin-when-cross-origin"></iframe>
-  <div class="loadoverlay" id="loadOverlay"><div class="spinner"></div>Loading…</div>
+  <iframe id="player" title="Player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+    allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
 </div>
 
 <div id="nowBar" class="now">
-  <div style="flex:1;min-width:0" id="nowText">
+  <div style="flex:1;min-width:0">
     <div class="title" id="nowTitle"></div>
     <div class="sub" id="nowSub"></div>
   </div>
@@ -126,7 +113,7 @@
 <script>
 (function(){
   'use strict';
-  /* ============ servers ============ */
+  /* ============ search servers (these still work for search) ============ */
   var PIPED = [
     'https://pipedapi.kavin.rocks',
     'https://api.piped.private.coffee',
@@ -139,17 +126,15 @@
     'https://yewtu.be',
     'https://invidious.nerdvpn.de',
     'https://iv.melmac.space',
-    'https://invidious.f5.si',
-    'https://invidious.privacyredirect.com'
+    'https://invidious.f5.si'
   ];
   var LS_H='mytube.history', LS_F='mytube.favs';
 
   var hist = JSON.parse(localStorage.getItem(LS_H)||'[]');
   var favs = JSON.parse(localStorage.getItem(LS_F)||'[]');
-  var goodPiped=null, goodInv=null, current=null,
+  var goodPiped=null, current=null,
       nextPage=null, lastQuery='', results=[], queue=[], listLabel='Results';
   var $=function(id){return document.getElementById(id);};
-  var videoEl=$('video'), frameEl=$('fallbackFrame');
 
   function save(k,a){ localStorage.setItem(k, JSON.stringify(a.slice(0,30))); }
   var toastTimer;
@@ -185,16 +170,6 @@
       });
     });
   }
-  function invOrder(){
-    var list=INVIDIOUS.slice();
-    if(goodInv){ var i=list.indexOf(goodInv); if(i>0){ list.splice(i,1); list.unshift(goodInv);} }
-    return list;
-  }
-  function paintNet(){
-    var d=$('netDot');
-    d.classList.toggle('ok', !!goodInv);
-    d.classList.toggle('bad', !goodInv);
-  }
 
   /* ============ normalization ============ */
   function normalizePiped(it){
@@ -225,7 +200,6 @@
       return fetchJSON(base+'/api/v1/search?q='+encodeURIComponent(q)+'&type=video&page=1')
         .then(function(d){ if(!Array.isArray(d)||!d.length) throw new Error('empty'); return d; });
     }).then(function(r){
-      goodInv=r.inst; paintNet();
       var items=r.data.map(normalizeInv).filter(Boolean);
       if(!items.length) throw new Error('empty');
       return { items:items, nextpage:null };
@@ -272,7 +246,7 @@
       if(!results.length) showStatus('No results for “'+esc(q)+'”.');
       else renderResults();
     }).catch(function(){
-      showStatus('Couldn\u2019t reach any search server right now.<br>The free community servers are volunteer-run and go down sometimes.<br><br>Please try again shortly.');
+      showStatus('Couldn\u2019t reach any search server right now.<br>The free community servers are down sometimes — please try again shortly.');
     });
   };
   function loadMore(){
@@ -298,7 +272,7 @@
       return fetchJSON(url).then(function(d){
         if(!Array.isArray(d)||!d.length) throw new Error('empty'); return d;
       });
-    }).then(function(r){ goodInv=r.inst; paintNet(); return r.data.map(normalizeInv).filter(Boolean); });
+    }).then(function(r){ return r.data.map(normalizeInv).filter(Boolean); });
     any([pPiped, pInv]).then(function(items){
       results=items;
       listLabel = kind==='music' ? 'Trending Music' : 'Trending Videos';
@@ -311,119 +285,30 @@
 
   $('q').addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); window.doSearch(); }});
 
-  /* ============ playback: native video from ad-free servers ============ */
-  // Ask each Invidious instance for real stream URLs (proxied, no YouTube ads).
-  function getStream(id){
-    var list=invOrder(), i=0;
-    function attempt(){
-      if(i>=list.length) return Promise.reject(new Error('no server had this stream'));
-      var base=list[i];
-      return fetchJSON(base+'/api/v1/videos/'+id+'?local=true', 9000).then(function(d){
-        var fs = (d && d.formatStreams) || [];
-        // prefer 720p, then 360p, then whatever exists — muxed (video+audio) formats
-        fs.sort(function(a,b){
-          var pa=parseInt((a.qualityLabel||'').replace(/\D/g,''),10)||0;
-          var pb=parseInt((b.qualityLabel||'').replace(/\D/g,''),10)||0;
-          return (Math.abs(pb-720)-Math.abs(pa-720));
-        });
-        var pick = null;
-        for(var k=0;k<fs.length;k++){ if(fs[k].url){ pick=fs[k]; break; } }
-        if(!pick) throw new Error('no muxed stream');
-        goodInv=base; paintNet();
-        return { base:base, url:pick.url };
-      }).catch(function(){ i++; return attempt(); });
-    }
-    return attempt();
+  /* ============ playback: official embed = reliable ============ */
+  function embedSrc(id){
+    return 'https://www.youtube-nocookie.com/embed/'+id+
+      '?autoplay=1&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3';
   }
-
-  var retriedOnce=false;
   function openVideo(r){
-    current=r; retriedOnce=false;
+    current=r;
     $('playerWrap').style.display='block';
     $('nowBar').style.display='flex';
     $('nowTitle').textContent=r.title;
-    $('nowSub').textContent='Finding stream…';
-    $('loadOverlay').classList.remove('hide');
-    $('loadOverlay').innerHTML='<div class="spinner"></div>Loading…';
-    frameEl.style.display='none';
-    frameEl.src='about:blank';
-    videoEl.style.display='block';
-    videoEl.removeAttribute('src'); videoEl.load();
+    $('nowSub').textContent='Playing';
+    $('player').src=embedSrc(r.id);
     window.scrollTo(0,0);
     hist=hist.filter(function(h){return h.id!==r.id;});
     hist.unshift({id:r.id,title:r.title,author:r.author,len:r.len,thumb:r.thumb});
     save(LS_H,hist); renderSaved();
-    startStream(r);
   }
-  function startStream(r){
-    getStream(r.id).then(function(s){
-      if(current!==r) return;
-      $('nowSub').textContent='Ad-free';
-      videoEl.src=s.url;
-      var p = videoEl.play();
-      if(p && p.catch){
-        p.catch(function(){
-          // iOS blocked autoplay — show a play button
-          $('loadOverlay').innerHTML='<div style="color:#fff;font-size:14px;margin-bottom:4px;">Ready</div>'+
-            '<button class="taptoplay" onclick="tapPlay()">▶ Play</button>';
-        });
-      } else {
-        $('loadOverlay').classList.add('hide');
-      }
-      videoEl.onplaying=function(){ $('loadOverlay').classList.add('hide'); };
-    }).catch(function(){
-      if(current!==r) return;
-      ytFallback(r);
-    });
-  }
-  window.tapPlay=function(){
-    $('loadOverlay').classList.add('hide');
-    var p=videoEl.play(); if(p&&p.catch){ p.catch(function(){ ytFallback(current); }); }
-  };
-  function ytFallback(r){
-    $('nowSub').textContent='Standard player';
-    videoEl.style.display='none';
-    videoEl.removeAttribute('src'); videoEl.load();
-    frameEl.style.display='block';
-    frameEl.src='https://www.youtube-nocookie.com/embed/'+r.id+
-      '?autoplay=1&rel=0&modestbranding=1&playsinline=1';
-    $('loadOverlay').classList.add('hide');
-  }
-  // if the direct stream errors mid-play, retry once with another server, else fall back
-  videoEl.addEventListener('error', function(){
-    if(!current) return;
-    if(!retriedOnce){
-      retriedOnce=true;
-      $('loadOverlay').classList.remove('hide');
-      $('loadOverlay').innerHTML='<div class="spinner"></div>Retrying…';
-      startStream(current);
-    } else {
-      ytFallback(current);
-    }
-  });
-
   window.playNext=function(){
     if(!queue.length){ toast('Queue finished — search for more'); return; }
     openVideo(queue.shift());
     toast('Playing next');
   };
-  window.closePlayer=function(){
-    videoEl.pause(); videoEl.removeAttribute('src'); videoEl.load();
-    frameEl.src='about:blank'; frameEl.style.display='none';
-    $('playerWrap').style.display='none'; $('nowBar').style.display='none'; current=null;
-  };
-  // double-tap title = force re-fetch stream from another server
-  var tapLast=0;
-  $('nowText').addEventListener('click', function(){
-    if(!current) return;
-    var now=Date.now();
-    if(now-tapLast<450){
-      tapLast=0;
-      $('loadOverlay').classList.remove('hide');
-      $('loadOverlay').innerHTML='<div class="spinner"></div>Switching server…';
-      startStream(current);
-    } else { tapLast=now; }
-  });
+  window.closePlayer=function(){ $('player').src='about:blank';
+    $('playerWrap').style.display='none'; $('nowBar').style.display='none'; current=null; };
 
   /* ============ saved lists ============ */
   function addFav(r){
@@ -464,20 +349,8 @@
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
 
   /* ============ boot ============ */
-  paintNet();
   renderSaved();
   showStatus('Search for anything to get started.');
-  // warm up in background: find a working ad-free server
-  (function warm(){
-    var list=INVIDIOUS.slice(), i=0;
-    function attempt(){
-      if(i>=list.length){ paintNet(); return; }
-      fetchJSON(list[i]+'/api/v1/statistics?fields=version', 6000)
-        .then(function(){ goodInv=list[i]; paintNet(); })
-        .catch(function(){ i++; attempt(); });
-    }
-    attempt();
-  })();
 })();
 </script>
 </body>
