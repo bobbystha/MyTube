@@ -42,6 +42,9 @@
 
   .player-wrap { position:relative; width:100%; background:#000; flex-shrink:0; aspect-ratio:16/9; display:none; }
   .player-wrap iframe { position:absolute; inset:0; width:100%; height:100%; border:0; display:block; }
+  .loadoverlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center;
+    justify-content:center; background:#000; z-index:2; gap:10px; font-size:13px; color:#8e8e93; }
+  .loadoverlay.hide { display:none; }
 
   .now { flex-shrink:0; padding:10px 16px; border-bottom:0.5px solid #2c2c2e; display:none; align-items:center; gap:8px; }
   .now .title { font-size:14px; font-weight:600; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -81,7 +84,7 @@
 <header>
   <div class="toprow">
     <div class="brand"><span class="dot">▶</span>myTube</div>
-    <div class="netdot" id="netDot" title=""></div>
+    <div class="netdot" id="netDot"></div>
   </div>
   <div class="seg">
     <button id="tabV" class="active" onclick="setMode('video')">Videos</button>
@@ -104,6 +107,7 @@
 <div id="playerWrap" class="player-wrap">
   <iframe id="player" title="Player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
     allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <div class="loadoverlay" id="loadOverlay"><div class="spinner"></div>Loading…</div>
 </div>
 
 <div id="nowBar" class="now">
@@ -178,7 +182,6 @@
     }
     return attempt();
   }
-  // Promise.any polyfill (older iOS)
   function any(promises){
     return new Promise(function(res,rej){
       var errs=[], left=promises.length;
@@ -191,16 +194,6 @@
     });
   }
 
-  /* ============ ad-free backend probe (runs silently in background) ============ */
-  function probeInv(){
-    return tryEach(INVIDIOUS, function(base){
-      return fetchJSON(base+'/api/v1/stats', 6000).then(function(d){
-        if(!d || d.version===undefined && !d.software) {} // accept any JSON
-        return d;
-      });
-    }).then(function(r){ goodInv=r.inst; paintNet(); return r.inst; })
-      .catch(function(){ paintNet(); });
-  }
   function paintNet(){
     var d=$('netDot');
     d.classList.toggle('ok', !!goodInv);
@@ -221,7 +214,7 @@
       thumb:(it.videoThumbnails&&it.videoThumbnails[0]&&it.videoThumbnails[0].url)||('https://i.ytimg.com/vi/'+it.videoId+'/mqdefault.jpg') };
   }
 
-  /* ============ search: race Piped vs Invidious ============ */
+  /* ============ search ============ */
   function searchAll(q, filter){
     var pPiped = tryEach(PIPED, function(base){
       return fetchJSON(base+'/search?q='+encodeURIComponent(q)+'&filter='+filter)
@@ -230,7 +223,7 @@
       goodPiped=r.inst;
       var items=(r.data.items||[]).map(normalizePiped).filter(Boolean);
       if(!items.length) throw new Error('empty');
-      return { items:items, nextpage:r.data.nextpage||null, via:'piped' };
+      return { items:items, nextpage:r.data.nextpage||null };
     });
     var pInv = tryEach(INVIDIOUS, function(base){
       return fetchJSON(base+'/api/v1/search?q='+encodeURIComponent(q)+'&type=video&page=1')
@@ -239,7 +232,7 @@
       goodInv=r.inst; paintNet();
       var items=r.data.map(normalizeInv).filter(Boolean);
       if(!items.length) throw new Error('empty');
-      return { items:items, nextpage:null, via:'invidious' };
+      return { items:items, nextpage:null };
     });
     return any([pPiped, pInv]);
   }
@@ -284,7 +277,7 @@
       if(!results.length) showStatus('No results for “'+esc(q)+'”.');
       else renderResults();
     }).catch(function(){
-      showStatus('Couldn\u2019t reach any search server right now.<br>The free community servers (Piped / Invidious) are volunteer-run and go down sometimes.<br><br>Please try again in a little while — the app retries a different server each time.');
+      showStatus('Couldn\u2019t reach any search server right now.<br>The free community servers (Piped / Invidious) are volunteer-run and go down sometimes.<br><br>Please try again in a little while.');
     });
   };
 
@@ -299,7 +292,7 @@
       }).catch(function(){ toast('Could not load more'); });
   }
 
-  /* ============ trending (also raced) ============ */
+  /* ============ trending ============ */
   window.loadTrending = function(kind){
     results=[]; queue=[]; nextPage=null;
     showStatus('Loading trending…', true);
@@ -325,18 +318,41 @@
       if(!results.length) showStatus('No trending items found right now.');
       else renderResults();
     }).catch(function(){
-      showStatus('Trending is unavailable right now.<br>Community servers are busy or offline — try again shortly, or use Search.');
+      showStatus('Trending is unavailable right now.<br>Try again shortly, or use Search.');
     });
   };
 
   $('q').addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); window.doSearch(); }});
 
-  /* ============ playback — always ad-free ============ */
-  function embedSrc(id){
+  /* ============ playback with pre-flight stream check ============ */
+  function invOrder(){
+    var list = INVIDIOUS.slice();
     if(goodInv){
-      return goodInv.replace(/\/$/,'')+'/embed/'+id+'?autoplay=1&local=true&quality=dash';
+      var i=list.indexOf(goodInv);
+      if(i>0){ list.splice(i,1); list.unshift(goodInv); }
     }
-    // no ad-free server found yet: standard embed as last resort
+    return list;
+  }
+  // Ask a server for this video's actual streams; only trust servers that have them.
+  function checkInv(id){
+    var list=invOrder(), i=0;
+    function attempt(){
+      if(i>=list.length) return Promise.reject(new Error('none can stream'));
+      var base=list[i];
+      return fetchJSON(base+'/api/v1/videos/'+id, 7000).then(function(d){
+        var ok = d && ((d.formatStreams && d.formatStreams.length) ||
+                       (d.adaptiveFormats && d.adaptiveFormats.length));
+        if(!ok) throw new Error('no streams');
+        goodInv=base; paintNet();
+        return base;
+      }).catch(function(){ i++; return attempt(); });
+    }
+    return attempt();
+  }
+  function embedInv(base,id){
+    return base.replace(/\/$/,'')+'/embed/'+id+'?autoplay=1&local=true&playsinline=1&rel=0';
+  }
+  function embedYT(id){
     return 'https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&rel=0&modestbranding=1&playsinline=1';
   }
   function openVideo(r){
@@ -344,12 +360,26 @@
     $('playerWrap').style.display='block';
     $('nowBar').style.display='flex';
     $('nowTitle').textContent=r.title;
-    $('nowSub').textContent=goodInv?('Ad-free'):'Connecting…';
-    $('player').src=embedSrc(r.id);
+    $('nowSub').textContent='Finding best stream…';
+    $('loadOverlay').classList.remove('hide');
+    $('player').src='about:blank';
     window.scrollTo(0,0);
     hist=hist.filter(function(h){return h.id!==r.id;});
     hist.unshift({id:r.id,title:r.title,author:r.author,len:r.len,thumb:r.thumb});
     save(LS_H,hist); renderSaved();
+
+    checkInv(r.id).then(function(base){
+      if(current!==r) return;
+      $('player').src=embedInv(base,r.id);
+      $('nowSub').textContent='Ad-free';
+      $('loadOverlay').classList.add('hide');
+    }).catch(function(){
+      if(current!==r) return;
+      $('player').src=embedYT(r.id);
+      $('nowSub').textContent='Standard player';
+      $('loadOverlay').classList.add('hide');
+      toast('Ad-free server busy — playing standard');
+    });
   }
   window.playNext=function(){
     if(!queue.length){ toast('Queue finished — search for more'); return; }
@@ -359,22 +389,24 @@
   };
   window.closePlayer=function(){ $('player').src='about:blank';
     $('playerWrap').style.display='none'; $('nowBar').style.display='none'; current=null; };
-  // hidden fallback: double-tap the title text to swap player mode
+  // double-tap title = hop to another ad-free server for this video
   var tapLast=0;
   $('nowText').addEventListener('click', function(){
     if(!current) return;
     var now=Date.now();
     if(now-tapLast<450){
       tapLast=0;
-      if(goodInv){
-        // cycle to the next Invidious instance that answers
-        var idx=INVIDIOUS.indexOf(goodInv);
-        goodInv=INVIDIOUS[(idx+1)%INVIDIOUS.length];
-        $('player').src=embedSrc(current.id);
+      $('loadOverlay').classList.remove('hide');
+      checkInv(current.id).then(function(base){
+        $('player').src=embedInv(base,current.id);
+        $('nowSub').textContent='Ad-free';
+        $('loadOverlay').classList.add('hide');
         toast('Switched server');
-      } else {
-        probeInv().then(function(){ if(current){ $('player').src=embedSrc(current.id); } });
-      }
+      }).catch(function(){
+        $('player').src=embedYT(current.id);
+        $('nowSub').textContent='Standard player';
+        $('loadOverlay').classList.add('hide');
+      });
     } else { tapLast=now; }
   });
 
@@ -420,7 +452,17 @@
   paintNet();
   renderSaved();
   showStatus('Search for anything to get started.');
-  probeInv(); // background: find a working ad-free server before you even search
+  // warm up: find an ad-free server in the background
+  (function warm(){
+    var list=invOrder(), i=0;
+    function attempt(){
+      if(i>=list.length){ paintNet(); return; }
+      fetchJSON(list[i]+'/api/v1/statistics?fields=version', 6000)
+        .then(function(){ goodInv=list[i]; paintNet(); })
+        .catch(function(){ i++; attempt(); });
+    }
+    attempt();
+  })();
 })();
 </script>
 </body>
