@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="myTube">
+<title>myTube</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; }
+  body { font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+    background:#000; color:#fff; overscroll-behavior:none; display:flex; flex-direction:column; }
+  .safe-top { height:env(safe-area-inset-top); flex-shrink:0; }
+
+  header { padding:10px 16px 12px; flex-shrink:0; border-bottom:0.5px solid #2c2c2e; background:#000; }
+  .toprow { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .brand { display:flex; align-items:center; gap:8px; font-weight:800; font-size:20px; letter-spacing:-0.3px; }
+  .brand .dot { width:26px; height:26px; border-radius:8px; background:linear-gradient(160deg,#6d4aff,#4a2bd9);
+    display:flex; align-items:center; justify-content:center; font-size:13px; }
+  .adbadge { display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600; color:#30d158; cursor:pointer; }
+  .adbadge .t { width:40px; height:24px; border-radius:12px; background:#1c1c1e; position:relative; transition:background .25s; }
+  .adbadge .t::after { content:""; position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%;
+    background:#8e8e93; transition:left .25s,background .25s; }
+  .adbadge.on .t { background:#1d3a26; }
+  .adbadge.on .t::after { left:18px; background:#30d158; }
+
+  .seg { display:flex; background:#1c1c1e; border-radius:10px; padding:2px; gap:2px; }
+  .seg button { flex:1; border:none; background:transparent; color:#8e8e93; font-family:inherit; font-size:14px;
+    font-weight:600; padding:8px 0; border-radius:8px; cursor:pointer; }
+  .seg button.active { background:#6d4aff; color:#fff; }
+
+  .searchbar { flex-shrink:0; padding:10px 16px 4px; }
+  .inputrow { display:flex; gap:8px; }
+  .inputrow input { flex:1; background:#1c1c1e; border:0.5px solid #38383a; border-radius:12px; color:#fff;
+    font-family:inherit; font-size:16px; padding:12px 14px; outline:none; min-width:0; }
+  .inputrow input:focus { border-color:#6d4aff; }
+  .go { border:none; background:#6d4aff; color:#fff; font-family:inherit; font-size:16px; font-weight:700;
+    border-radius:12px; padding:0 20px; cursor:pointer; }
+
+  .quickrow { display:flex; gap:8px; padding:8px 16px 2px; flex-shrink:0; }
+  .quickrow button { border:none; background:#1c1c1e; color:#fff; font-family:inherit; font-size:13px;
+    font-weight:600; padding:8px 14px; border-radius:18px; cursor:pointer; border:0.5px solid #38383a; }
+
+  .player-wrap { position:relative; width:100%; background:#000; flex-shrink:0; aspect-ratio:16/9; display:none; }
+  .player-wrap iframe { position:absolute; inset:0; width:100%; height:100%; border:0; display:block; }
+
+  .now { flex-shrink:0; padding:10px 16px; border-bottom:0.5px solid #2c2c2e; display:none; align-items:center; gap:8px; }
+  .now .title { font-size:14px; font-weight:600; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .now .sub { font-size:12px; color:#8e8e93; }
+  .iconbtn { border:none; background:#2c2c2e; color:#fff; width:30px; height:30px; border-radius:15px;
+    font-size:14px; cursor:pointer; flex-shrink:0; }
+
+  .content { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; padding-bottom:calc(24px + env(safe-area-inset-bottom)); }
+  .group-label { font-size:13px; color:#8e8e93; text-transform:uppercase; letter-spacing:0.4px; padding:16px 16px 8px;
+    display:flex; justify-content:space-between; align-items:center; }
+  .list { background:#1c1c1e; border-radius:12px; margin:0 16px; overflow:hidden; }
+  .item { display:flex; align-items:center; padding:10px 12px; border-bottom:0.5px solid #38383a; cursor:pointer; gap:10px; }
+  .item:last-child { border-bottom:none; }
+  .item .thumb { width:96px; height:54px; border-radius:8px; background:#2c2c2e; flex-shrink:0; object-fit:cover; }
+  .item .txt { flex:1; min-width:0; }
+  .item .t { font-size:15px; font-weight:500; line-height:1.3; display:-webkit-box; -webkit-line-clamp:2;
+    -webkit-box-orient:vertical; overflow:hidden; }
+  .item .s { font-size:12px; color:#8e8e93; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .star { border:none; background:transparent; color:#ffd60a; font-size:18px; padding:8px 4px; cursor:pointer; flex-shrink:0; }
+  .empty { text-align:center; color:#8e8e93; font-size:14px; padding:36px 24px; line-height:1.6; }
+  .status { text-align:center; color:#8e8e93; font-size:14px; padding:28px 24px; line-height:1.6; }
+  .spinner { width:28px; height:28px; border:3px solid #2c2c2e; border-top-color:#6d4aff; border-radius:50%;
+    margin:0 auto 12px; animation:spin .8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .loadmore { display:block; margin:14px auto; border:none; background:#2c2c2e; color:#fff; font-family:inherit;
+    font-size:14px; font-weight:600; padding:10px 22px; border-radius:20px; cursor:pointer; }
+
+  .toast { position:fixed; left:50%; bottom:calc(28px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    background:#2c2c2e; color:#fff; font-size:14px; padding:10px 18px; border-radius:20px; opacity:0;
+    pointer-events:none; transition:opacity .3s; z-index:50; max-width:80vw; text-align:center; }
+  .toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<div class="safe-top"></div>
+
+<header>
+  <div class="toprow">
+    <div class="brand"><span class="dot">▶</span>myTube</div>
+    <div class="adbadge on" id="adToggle" onclick="toggleAdfree()">
+      <span>No&nbsp;ads</span><span class="t"></span>
+    </div>
+  </div>
+  <div class="seg">
+    <button id="tabV" class="active" onclick="setMode('video')">Videos</button>
+    <button id="tabM" onclick="setMode('music')">Music</button>
+  </div>
+</header>
+
+<div class="searchbar">
+  <div class="inputrow">
+    <input id="q" type="search" inputmode="search" autocomplete="off" placeholder="Search videos…">
+    <button class="go" onclick="doSearch()">Search</button>
+  </div>
+</div>
+
+<div class="quickrow">
+  <button onclick="loadTrending('video')">🔥 Trending Videos</button>
+  <button onclick="loadTrending('music')">🎵 Trending Music</button>
+</div>
+
+<div id="playerWrap" class="player-wrap">
+  <iframe id="player" title="Player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+    allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+</div>
+
+<div id="nowBar" class="now">
+  <div style="flex:1;min-width:0">
+    <div class="title" id="nowTitle"></div>
+    <div class="sub" id="nowSub"></div>
+  </div>
+  <button class="iconbtn" onclick="playNext()" title="Next in queue">⏭</button>
+  <button class="iconbtn" onclick="swapPlayer()" title="Switch player">⇄</button>
+  <button class="iconbtn" onclick="closePlayer()">✕</button>
+</div>
+
+<div class="content">
+  <div id="resultsArea"></div>
+  <div class="group-label">Recently Played</div>
+  <div id="historyList"></div>
+  <div class="group-label">Favorites</div>
+  <div id="favList"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  'use strict';
+  /* ---------- configuration ---------- */
+  var PIPED = [
+    'https://pipedapi.kavin.rocks',
+    'https://api.piped.private.coffee',
+    'https://pipedapi.reallyaweso.me',
+    'https://pipedapi.drgns.space'
+  ];
+  var INVIDIOUS = [
+    'https://inv.nadeko.net',
+    'https://yewtu.be',
+    'https://invidious.nerdvpn.de',
+    'https://iv.melmac.space'
+  ];
+  var LS_H='mytube.history', LS_F='mytube.favs', LS_A='mytube.adfree';
+
+  var hist = JSON.parse(localStorage.getItem(LS_H)||'[]');
+  var favs = JSON.parse(localStorage.getItem(LS_F)||'[]');
+  var adfree = localStorage.getItem(LS_A)!=='0';
+  var mode='video', goodPiped=null, goodInv=null, current=null, nextPage=null, lastQuery='';
+  var results=[], queue=[], listLabel='Results';
+  var $=function(id){return document.getElementById(id);};
+
+  function save(k,a){ localStorage.setItem(k, JSON.stringify(a.slice(0,30))); }
+  var toastTimer;
+  function toast(m){ var t=$('toast'); t.textContent=m; t.classList.add('show');
+    clearTimeout(toastTimer); toastTimer=setTimeout(function(){t.classList.remove('show');},2600); }
+
+  /* ---------- networking with fallback ---------- */
+  function fetchJSON(url, ms){
+    return new Promise(function(res,rej){
+      var ctrl = ('AbortController' in window)? new AbortController() : null;
+      var timer = setTimeout(function(){ if(ctrl) ctrl.abort(); rej(new Error('timeout')); }, ms||9000);
+      fetch(url, ctrl?{signal:ctrl.signal}:{})
+        .then(function(r){ clearTimeout(timer); if(!r.ok) throw new Error(r.status); return r.json(); })
+        .then(res, function(e){ clearTimeout(timer); rej(e); });
+    });
+  }
+  function tryEach(list, build){
+    var i=0;
+    function attempt(){
+      if(i>=list.length) return Promise.reject(new Error('all failed'));
+      var inst=list[i];
+      return build(inst).then(function(r){ return {inst:inst, data:r}; },
+        function(){ i++; return attempt(); });
+    }
+    return attempt();
+  }
+
+  /* ---------- search ---------- */
+  function pipedSearch(q, filter){
+    return tryEach(PIP, function(base){
+      var u = base + '/search?q=' + encodeURIComponent(q) + '&filter=' + filter;
+      return fetchJSON(u).then(function(d){
+        if(!d || !d.items) throw new Error('bad shape');
+        return d;
+      });
+    });
+  }
+  function invSearch(q){
+    return tryEach(INVIDIOUS, function(base){
+      return fetchJSON(base + '/api/v1/search?q=' + encodeURIComponent(q) + '&type=video&page=1')
+        .then(function(d){ if(!Array.isArray(d)) throw new Error('bad shape'); return d; });
+    });
+  }
+
+  function normalizePiped(it){
+    var id = it.url ? (it.url.match(/v=([A-Za-z0-9_-]{11})/)||[])[1] : null;
+    if(it.type==='channel'||it.type==='playlist'||!id) return null;
+    return { id:id, title:it.title||'', author:it.uploaderName||'', len:it.duration>0?fmt(it.duration):'',
+      thumb:it.thumbnail || ('https://i.ytimg.com/vi/'+id+'/mqdefault.jpg') };
+  }
+  function normalizeInv(it){
+    if(!it.videoId) return null;
+    return { id:it.videoId, title:it.title||'', author:(it.author||''), len:it.lengthSeconds?fmt(it.lengthSeconds):'LIVE',
+      thumb:(it.videoThumbnails&&it.videoThumbnails[0]&&it.videoThumbnails[0].url)||('https://i.ytimg.com/vi/'+it.videoId+'/mqdefault.jpg') };
+  }
+
+  function renderResults(){
+    var area=$('resultsArea'); area.innerHTML='';
+    if(!results.length) return;
+    var label=document.createElement('div'); label.className='group-label';
+    label.textContent=listLabel; area.appendChild(label);
+    var list=document.createElement('div'); list.className='list'; area.appendChild(list);
+    results.forEach(function(r,idx){
+      var row=document.createElement('div'); row.className='item';
+      var t=document.createElement('img'); t.className='thumb'; t.loading='lazy'; t.src=r.thumb; t.alt='';
+      t.onerror=function(){ t.style.visibility='hidden'; }; row.appendChild(t);
+      var txt=document.createElement('div'); txt.className='txt';
+      txt.innerHTML='<div class="t"></div><div class="s"></div>';
+      txt.querySelector('.t').textContent=r.title;
+      txt.querySelector('.s').textContent=(r.author?r.author+' · ':'')+r.len;
+      row.appendChild(txt);
+      var star=document.createElement('button'); star.className='star'; star.textContent='☆';
+      star.onclick=function(e){ e.stopPropagation(); addFav(r); };
+      row.appendChild(star);
+      row.onclick=function(){ pickFrom(results, idx); };
+      list.appendChild(row);
+    });
+    var more=document.createElement('button'); more.className='loadmore'; more.textContent='Load more';
+    more.onclick=loadMore; area.appendChild(more);
+  }
+  function showStatus(html, spinning){
+    $('resultsArea').innerHTML='<div class="status">'+(spinning?'<div class="spinner"></div>':'')+html+'</div>';
+  }
+
+  window.doSearch = function(){
+    var q=$('q').value.trim(); if(!q){ toast('Type something to search'); return; }
+    lastQuery=q; nextPage=null; results=[]; queue=[];
+    $('q').blur();
+    showStatus('Searching…', true);
+    var pipedFilter = mode==='music' ? 'music_videos' : 'videos';
+    pipedSearch(q, pipedFilter).then(function(r){
+      goodPiped=r.inst;
+      results=(r.data.items||[]).map(normalizePiped).filter(Boolean);
+      nextPage=r.data.nextpage||null;
+      listLabel='Results · '+lastQuery;
+      if(!results.length) showStatus('No results for “'+esc(q)+'”.');
+      else renderResults();
+    }).catch(function(){
+      showStatus('Community search busy — trying backup…', true);
+      invSearch(q).then(function(r){
+        goodInv=r.inst;
+        results=r.data.map(normalizeInv).filter(Boolean);
+        listLabel='Results · '+lastQuery;
+        if(!results.length) showStatus('No results for “'+esc(q)+'”.');
+        else renderResults();
+      }).catch(function(){
+        showStatus('Search is unavailable right now.<br>All community servers failed or this preview has no internet access.<br><br>Host this page (e.g. GitHub Pages) and open it in Safari, then search again.');
+      });
+    });
+  };
+
+  function loadMore(){
+    if(!nextPage || !goodPiped) return;
+    var token=encodeURIComponent(JSON.stringify(nextPage));
+    fetchJSON(goodPiped+'/nextpage/search?nextpage='+token+'&q='+encodeURIComponent(lastQuery)+
+      '&filter='+(mode==='music'?'music_videos':'videos'))
+      .then(function(d){
+        var more=(d.items||[]).map(normalizePiped).filter(Boolean);
+        results=results.concat(more); nextPage=d.nextpage||null; renderResults();
+      }).catch(function(){ toast('Could not load more'); });
+  }
+
+  /* ---------- trending ---------- */
+  window.loadTrending = function(kind){
+    results=[]; queue=[]; nextPage=null;
+    showStatus('Loading trending…', true);
+    if(kind==='music'){
+      tryEach(INVIDIOUS, function(base){
+        return fetchJSON(base+'/api/v1/trending?type=Music&region=US')
+          .then(function(d){ if(!Array.isArray(d)||!d.length) throw new Error('empty'); return d; });
+      }).then(function(r){
+        goodInv=r.inst;
+        results=r.data.map(normalizeInv).filter(Boolean);
+        listLabel='Trending Music'; renderResults();
+      }).catch(function(){
+        showStatus('Trending Music is unavailable right now.<br>The music-trending feed comes from community servers that are sometimes offline. Try search instead, or tap again later.');
+      });
+    } else {
+      tryEach(PIPED, function(base){
+        return fetchJSON(base+'/trending?region=US')
+          .then(function(d){ if(!Array.isArray(d)||!d.length) throw new Error('empty'); return d; });
+      }).then(function(r){
+        goodPiped=r.inst;
+        results=r.data.map(normalizePiped).filter(Boolean);
+        listLabel='Trending Videos'; renderResults();
+      }).catch(function(){
+        showStatus('Trending is unavailable right now.<br>All community servers failed. Try search instead, or tap again later.');
+      });
+    }
+  };
+
+  $('q').addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); window.doSearch(); }});
+
+  /* ---------- playback & queue ---------- */
+  function pickFrom(arr, idx){
+    queue = arr.slice(idx+1).filter(function(x){ return x && x.id; });
+    openVideo(arr[idx]);
+  }
+  function embedSrc(id){
+    if(adfree && goodInv){
+      var base=goodInv.replace(/\/$/,'');
+      return base+'/embed/'+id+'?autoplay=1&local=true&quality=dash';
+    }
+    return 'https://www.youtube-nocookie.com/embed/'+id+'?autoplay=1&rel=0&modestbranding=1&playsinline=1';
+  }
+  function openVideo(r){
+    current=r;
+    $('playerWrap').style.display='block';
+    $('nowBar').style.display='flex';
+    $('nowTitle').textContent=r.title;
+    $('nowSub').textContent=adfree?('Ad-free · '+(goodInv||'')):'Standard embed';
+    $('player').src=embedSrc(r.id);
+    window.scrollTo(0,0);
+    hist=hist.filter(function(h){return h.id!==r.id;});
+    hist.unshift({id:r.id,title:r.title,author:r.author,len:r.len,thumb:r.thumb});
+    save(LS_H,hist); renderSaved();
+  }
+  window.playNext=function(){
+    if(!queue.length){ toast('Queue finished — search for more'); return; }
+    var nxt=queue.shift();
+    openVideo(nxt);
+    toast('Playing next');
+  };
+  window.swapPlayer=function(){
+    if(!current) return;
+    adfree=!adfree; localStorage.setItem(LS_A,adfree?'1':'0'); paintBadge();
+    $('nowSub').textContent=adfree?('Ad-free · '+(goodInv||'')):'Standard embed';
+    $('player').src=embedSrc(current.id);
+    toast(adfree?'Switched to ad-free player':'Switched to standard player');
+  };
+  window.closePlayer=function(){ $('player').src='about:blank';
+    $('playerWrap').style.display='none'; $('nowBar').style.display='none'; current=null; };
+  window.toggleAdfree=function(){ adfree=!adfree; localStorage.setItem(LS_A,adfree?'1':'0');
+    paintBadge(); if(current){ $('nowSub').textContent=adfree?('Ad-free · '+(goodInv||'')):'Standard embed';
+      $('player').src=embedSrc(current.id); }
+    toast(adfree?'No-ads ON — community servers':'No-ads OFF — standard embed'); };
+  function paintBadge(){ var b=$('adToggle'); b.classList.toggle('on',adfree); }
+
+  /* ---------- saved lists ---------- */
+  function addFav(r){
+    favs=favs.filter(function(f){return f.id!==r.id;});
+    favs.unshift({id:r.id,title:r.title,author:r.author,len:r.len,thumb:r.thumb});
+    save(LS_F,favs); renderSaved(); toast('Added to favorites');
+  }
+  function savedRow(item,onStar){
+    var row=document.createElement('div'); row.className='item';
+    var t=document.createElement('img'); t.className='thumb'; t.loading='lazy'; t.src=item.thumb; t.alt='';
+    t.onerror=function(){ t.style.visibility='hidden'; }; row.appendChild(t);
+    var txt=document.createElement('div'); txt.className='txt';
+    txt.innerHTML='<div class="t"></div><div class="s"></div>';
+    txt.querySelector('.t').textContent=item.title||('Video '+item.id);
+    txt.querySelector('.s').textContent=item.author||'youtu.be/'+item.id;
+    row.appendChild(txt);
+    if(onStar){
+      var star=document.createElement('button'); star.className='star'; star.textContent='☆';
+      star.onclick=function(e){ e.stopPropagation(); addFav(item); }; row.appendChild(star);
+    } else {
+      var x=document.createElement('button'); x.className='star'; x.textContent='✕'; x.style.color='#8e8e93';
+      x.onclick=function(e){ e.stopPropagation(); favs=favs.filter(function(f){return f.id!==item.id;});
+        save(LS_F,favs); renderSaved(); }; row.appendChild(x);
+    }
+    row.onclick=function(){ queue=[]; openVideo(item); };
+    return row;
+  }
+  function renderSaved(){
+    var h=$('historyList'); h.innerHTML='';
+    if(!hist.length) h.innerHTML='<div class="empty">Nothing played yet.<br>Search above to begin.</div>';
+    else hist.slice(0,10).forEach(function(it){ h.appendChild(savedRow(it,true)); });
+    var f=$('favList'); f.innerHTML='';
+    if(!favs.length) f.innerHTML='<div class="empty">No favorites yet.<br>Tap ☆ to pin videos here.</div>';
+    else favs.forEach(function(it){ f.appendChild(savedRow(it,false)); });
+  }
+
+  function fmt(s){ s=Math.round(s); var m=Math.floor(s/60), r=s%60; return m+':'+(r<10?'0':'')+r; }
+  function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];}); }
+
+  paintBadge(); renderSaved();
+  showStatus('Search for anything to get started.');
+})();
+</script>
+</body>
+</html>
