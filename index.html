@@ -33,7 +33,16 @@
     font-weight:600; padding:8px 14px; border-radius:18px; cursor:pointer; border:0.5px solid #38383a; }
 
   .player-wrap { position:relative; width:100%; background:#000; flex-shrink:0; aspect-ratio:16/9; display:none; }
-  .player-wrap iframe { position:absolute; inset:0; width:100%; height:100%; border:0; display:block; }
+  #ytp { position:absolute; inset:0; }
+  .fixbar { position:absolute; left:8px; right:8px; bottom:8px; z-index:5; display:none;
+    background:rgba(28,28,30,0.95); border:0.5px solid #38383a; border-radius:12px;
+    padding:8px 10px; align-items:center; gap:8px; font-size:13px; }
+  .fixbar.show { display:flex; }
+  .fixbar .msg { flex:1; color:#c7c7cc; }
+  .fixbar button { border:none; border-radius:14px; padding:7px 12px; font-family:inherit;
+    font-size:13px; font-weight:600; cursor:pointer; }
+  .fixbar .retry { background:#2c2c2e; color:#fff; }
+  .fixbar .open { background:#6d4aff; color:#fff; }
 
   .now { flex-shrink:0; padding:10px 16px; border-bottom:0.5px solid #2c2c2e; display:none; align-items:center; gap:8px; }
   .now .title { font-size:14px; font-weight:600; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -87,8 +96,12 @@
 </div>
 
 <div id="playerWrap" class="player-wrap">
-  <iframe id="player" title="Player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-    allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <div id="ytp"></div>
+  <div class="fixbar" id="fixbar">
+    <span class="msg" id="fixmsg">Video blocked?</span>
+    <button class="retry" onclick="retryPlay()">Retry</button>
+    <button class="open" onclick="openInYT()">Open in YouTube</button>
+  </div>
 </div>
 
 <div id="nowBar" class="now">
@@ -113,7 +126,7 @@
 <script>
 (function(){
   'use strict';
-  /* ============ search servers (these still work for search) ============ */
+  /* ============ search servers ============ */
   var PIPED = [
     'https://pipedapi.kavin.rocks',
     'https://api.piped.private.coffee',
@@ -132,8 +145,8 @@
 
   var hist = JSON.parse(localStorage.getItem(LS_H)||'[]');
   var favs = JSON.parse(localStorage.getItem(LS_F)||'[]');
-  var goodPiped=null, current=null,
-      nextPage=null, lastQuery='', results=[], queue=[], listLabel='Results';
+  var goodPiped=null, current=null, nextPage=null, lastQuery='',
+      results=[], queue=[], listLabel='Results';
   var $=function(id){return document.getElementById(id);};
 
   function save(k,a){ localStorage.setItem(k, JSON.stringify(a.slice(0,30))); }
@@ -285,30 +298,111 @@
 
   $('q').addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); window.doSearch(); }});
 
-  /* ============ playback: official embed = reliable ============ */
-  function embedSrc(id){
-    return 'https://www.youtube-nocookie.com/embed/'+id+
-      '?autoplay=1&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3';
+  /* ============================================================
+     PLAYER — YouTube's official IFrame Player API (like TizenTube
+     riding the official player), started by the user's tap.
+     ============================================================ */
+  var ytReady=false, ytFailed=false, yt=null, pendingId=null, watchDog=null;
+
+  // load the official API
+  (function(){
+    var tag=document.createElement('script');
+    tag.src='https://www.youtube.com/iframe_api';
+    tag.onerror=function(){ ytFailed=true; if(pendingId) plainIframe(pendingId); };
+    document.head.appendChild(tag);
+  })();
+  window.onYouTubeIframeAPIReady=function(){
+    ytReady=true;
+    if(pendingId){ var id=pendingId; pendingId=null; makePlayer(id); }
+  };
+  function makePlayer(id){
+    if(yt){ try{ yt.destroy(); }catch(e){} yt=null; }
+    yt=new YT.Player('ytp', {
+      width:'100%', height:'100%',
+      videoId:id,
+      playerVars:{ 'playsinline':1, 'rel':0, 'modestbranding':1, 'autoplay':1 },
+      events:{
+        onReady:function(){ try{ yt.playVideo(); }catch(e){} armWatchdog(id); },
+        onStateChange:function(e){
+          if(e.data===YT.PlayerState.PLAYING || e.data===YT.PlayerState.BUFFERING){ hideFix(); }
+        },
+        onError:function(e){ showFix(errMsg(e.data)); }
+      }
+    });
   }
-  function openVideo(r){
-    current=r;
+  function armWatchdog(id){
+    clearTimeout(watchDog);
+    watchDog=setTimeout(function(){
+      var st=-99;
+      try{ st=yt.getPlayerState(); }catch(e){}
+      if(st!==YT.PlayerState.PLAYING && st!==YT.PlayerState.BUFFERING){
+        showFix('Didn\u2019t start — tap Retry, or open in YouTube.');
+      }
+    }, 8000);
+  }
+  function plainIframe(id){
+    var wrap=$('ytp');
+    wrap.innerHTML='';
+    var f=document.createElement('iframe');
+    f.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;';
+    f.setAttribute('allow','autoplay; encrypted-media; picture-in-picture; fullscreen');
+    f.setAttribute('allowfullscreen','');
+    f.src='https://www.youtube.com/embed/'+id+'?autoplay=1&playsinline=1&rel=0';
+    wrap.appendChild(f);
+    armWatchdog(id);
+  }
+  function errMsg(code){
+    if(code===101||code===150) return 'This video blocks embedding.';
+    if(code===100) return 'Video unavailable.';
+    return 'Player error — try Retry.';
+  }
+
+  function ensurePlayer(id){
     $('playerWrap').style.display='block';
     $('nowBar').style.display='flex';
+    hideFix();
+    if(ytReady){ makePlayer(id); }
+    else if(ytFailed){ plainIframe(id); }
+    else { pendingId=id; toast('Starting player…'); }
+  }
+  function showFix(msg){ $('fixmsg').textContent=msg; $('fixbar').classList.add('show'); }
+  function hideFix(){ $('fixbar').classList.remove('show'); clearTimeout(watchDog); }
+  window.retryPlay=function(){
+    if(!current) return;
+    hideFix();
+    if(ytReady){ makePlayer(current.id); } else { plainIframe(current.id); }
+  };
+  window.openInYT=function(){
+    if(!current) return;
+    // youtube.com links open the native YouTube app on iOS
+    window.location.href='https://www.youtube.com/watch?v='+current.id;
+  };
+
+  function openVideo(r){
+    current=r;
     $('nowTitle').textContent=r.title;
-    $('nowSub').textContent='Playing';
-    $('player').src=embedSrc(r.id);
+    $('nowSub').textContent='YouTube player';
+    ensurePlayer(r.id);
     window.scrollTo(0,0);
     hist=hist.filter(function(h){return h.id!==r.id;});
     hist.unshift({id:r.id,title:r.title,author:r.author,len:r.len,thumb:r.thumb});
     save(LS_H,hist); renderSaved();
+  }
+  function pickFrom(arr, idx){
+    queue = arr.slice(idx+1).filter(function(x){ return x && x.id; });
+    openVideo(arr[idx]);
   }
   window.playNext=function(){
     if(!queue.length){ toast('Queue finished — search for more'); return; }
     openVideo(queue.shift());
     toast('Playing next');
   };
-  window.closePlayer=function(){ $('player').src='about:blank';
-    $('playerWrap').style.display='none'; $('nowBar').style.display='none'; current=null; };
+  window.closePlayer=function(){
+    if(yt){ try{ yt.stopVideo(); }catch(e){} }
+    $('ytp').innerHTML='';
+    $('playerWrap').style.display='none'; $('nowBar').style.display='none';
+    current=null; hideFix();
+  };
 
   /* ============ saved lists ============ */
   function addFav(r){
